@@ -1,0 +1,23 @@
+from typing import Any
+
+from pydantic import TypeAdapter
+
+from backend.engine.observations import Observation
+
+from .models import AgentContext
+
+
+_PUBLIC_OBSERVATION = TypeAdapter(Observation)
+
+
+def prompt_context(context: AgentContext) -> dict[str, Any]:
+    observation = _PUBLIC_OBSERVATION.dump_python(
+        context.observation, mode="json", exclude={"turn"}, exclude_none=True
+    )
+    tiles = observation.pop("tiles")
+    observation["visible_tiles"] = [[*tile["position"], tile["tile"]] for tile in tiles if tile["visible"]]
+    observation["remembered_tiles"] = [[*tile["position"], tile["tile"]] for tile in tiles if not tile["visible"]]
+    payload = {"objective": context.objective, "observation": observation}
+    if (last := context.last_action_result) is not None:
+        payload["previous_outcome"] = {"status": last.status.value, "message": last.message}
+    return payload
