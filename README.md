@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure in which an AI Agent will eventually select in-game actions. **Current phase: Milestone 1 (manual, deterministic prototype).**
+A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.1 (read-only agent decisions).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -154,6 +154,31 @@ as a new request.
 Sessions and receipts live in one server process and are lost when it exits
 or reloads. Run the MVP with one worker. The API has no authentication or
 session expiry.
+
+## Agent decision smoke test
+
+Milestone 2.1 proposes a single action from a public observation. The smoke
+command uses the initial Forgotten Vault observation and prints the proposed
+action, a short explanation, the model, latency, and available token counts.
+The provider uses synchronous calls because each invocation waits for one
+decision. The CLI exits after the proposal.
+
+```powershell
+uv sync --locked
+Copy-Item .env.example .env
+# Edit .env locally and set GROQ_API_KEY.
+uv run --env-file .env python -m backend.agent.smoke --live --objective "Explore safely and find the treasure."
+```
+
+The default model is `openai/gpt-oss-20b` in strict JSON Schema mode.
+`AGENT_RESPONSE_MODE=json_object` explicitly selects JSON Object mode for a
+compatible model. Both modes apply the same engine action schema locally.
+Each smoke invocation sends at most one inference request, with SDK retries
+disabled. Provider errors return a category and a short message.
+
+Run the offline agent tests with `uv run pytest tests/agent -v -W error`.
+They use deterministic fixtures and the SDK's mocked HTTP transport. A live
+Groq key is only needed for the opt-in smoke command.
 
 ## Target project structure
 
