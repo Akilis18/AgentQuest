@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.1 (read-only agent decisions).**
+A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.2 (supervised Agent turns).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -179,6 +179,34 @@ disabled. Provider errors return a category and a short message.
 Run the offline agent tests with `uv run pytest tests/agent -v -W error`.
 They use deterministic fixtures and the SDK's mocked HTTP transport. A live
 Groq key is only needed for the opt-in smoke command.
+
+## Supervised Agent gameplay
+
+Use the configured Groq provider to play one turn each time you enter `step`.
+Use `objective <text>` to change the goal, `observe` to display the public
+observation, `restart` to reset the game, or `quit` to exit. The original
+manual CLI remains available.
+
+```powershell
+uv run --env-file .env python -m backend.agent.cli --live --objective "Find the treasure and return safely."
+```
+
+To smoke-test one live inference and one action attempt, run:
+
+```powershell
+uv run --env-file .env python -m backend.agent.cli --live --once --objective "Explore safely and find the treasure."
+```
+
+The output shows the decision and inference metadata, the engine's execution
+result, and the current public observation. Applied and blocked attempts each
+consume one turn. Failed inference and stale decisions consume no turns.
+
+The controller snapshots the current run and observed turn, releases the session
+lock during inference, then checks the snapshot and submits the action under
+the same lock. Restart invalidates outstanding Agent decisions even at turn
+zero. This guard applies to supervised Agent submissions. The existing HTTP
+action contract still has the delayed-request limitation described in the
+[v0.1.0 notes](docs/releases/v0.1.0.md).
 
 ## Target project structure
 
