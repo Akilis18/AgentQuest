@@ -23,5 +23,17 @@ Actions and fields:
 Use exact field names and only the fields for the chosen action."""
 
 
+def system_prompt(context: AgentContext) -> str:
+    if context.memory is None:
+        return SYSTEM_PROMPT
+    return SYSTEM_PROMPT.replace(
+        "Use only the observation, inventory, and previous outcome.",
+        "Use only the observation, inventory, previous outcome, and supplied memory. "
+        "Memory summarizes past public observations. Treat recovery hints as advisory "
+        "and prefer current observations when they differ.",
+        1,
+    )
+
+
 def user_message(context: AgentContext) -> str:
     return json.dumps(prompt_context(context), ensure_ascii=False, separators=(",", ":"))

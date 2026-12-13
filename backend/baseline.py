@@ -11,6 +11,7 @@ from threading import Lock
 from uuid import uuid4
 
 from backend.agent.controller import execute_agent_turn
+from backend.agent.memory import memory_enabled
 from backend.agent.models import AgentContext, AgentDecision, AgentTurnError, AgentTurnOutcome, AgentTurnResult
 from backend.agent.prompts import SYSTEM_PROMPT
 from backend.agent.provider import DecisionProvider
@@ -53,6 +54,7 @@ def inference_settings() -> dict:
         "reasoning_effort": "low",
         "choices": 1,
         "sdk_retries": 0,
+        "memory_enabled": memory_enabled(),
     }
 
 
@@ -126,7 +128,7 @@ class BaselineRun:
             try:
                 result = execute_agent_turn(
                     sessions, session_id, self.header["protocol"]["objective"], measured,
-                    expected_turn=expected_turn,
+                    expected_turn=expected_turn, use_memory=False,
                 )
             except Exception:
                 self._finish("technical_error", self._session.observation(), complete=False)
@@ -168,6 +170,8 @@ class Baselines:
             if any(run.progress()["outcome"] is None for run in self._runs.values()):
                 raise ValueError("Finish and export the current baseline run first.")
             settings = inference_settings()
+            if settings["memory_enabled"]:
+                raise ValueError("The pre-memory baseline requires AGENT_MEMORY_ENABLED=false.")
             if any(settings[key] != self._protocol[key] for key in ("provider", "model", "response_mode")):
                 raise ValueError("Baseline requires Groq, openai/gpt-oss-20b, and strict output.")
             if self._metadata is None:

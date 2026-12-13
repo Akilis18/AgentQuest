@@ -24,7 +24,8 @@ def anyio_backend():
 
 
 @pytest.fixture
-async def collector():
+async def collector(monkeypatch):
+    monkeypatch.setenv("AGENT_MEMORY_ENABLED", "false")
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
         yield app, client
@@ -72,6 +73,31 @@ def use_fake(app, direction):
     app.dependency_overrides[agent_provider] = lambda: FakeProvider(proposal)
 
 
+async def test_pre_memory_baseline_records_disabled_mode_and_never_sends_memory(collector, monkeypatch):
+    app, client = collector
+    monkeypatch.setenv("AGENT_MEMORY_ENABLED", "true")
+    denied = await client.post("/api/baseline/runs")
+    assert denied.status_code == 409
+    assert "AGENT_MEMORY_ENABLED=false" in denied.json()["detail"]
+    monkeypatch.setenv("AGENT_MEMORY_ENABLED", "false")
+    session_id = await start(client)
+    header = json.loads((await trace(client, session_id)).splitlines()[0])
+    assert header["metadata"]["inference"]["memory_enabled"] is False
+    # An already admitted baseline stays frozen even if the environment changes.
+    monkeypatch.setenv("AGENT_MEMORY_ENABLED", "true")
+    contexts = []
+
+    class Provider(FakeProvider):
+        def generate_decision(self, context):
+            contexts.append(context)
+            return super().generate_decision(context)
+
+    provider = Provider('{"action":{"type":"move","direction":"east"},"explanation":"Synthetic."}')
+    app.dependency_overrides[agent_provider] = lambda: provider
+    await step(client, session_id, 0, "first")
+    await step(client, session_id, 1, "second")
+    assert len(contexts) == 2
+    assert all(context.memory is None for context in contexts)
 @pytest.mark.parametrize(("outcome", "engine_status", "turn", "has_decision", "diagnostic"), [
     ("applied", None, 0, False, "applied requires an authoritative engine result"),
     ("blocked", None, 0, False, "blocked requires an authoritative engine result"),

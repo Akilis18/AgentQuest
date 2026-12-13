@@ -20,4 +20,6 @@ def prompt_context(context: AgentContext) -> dict[str, Any]:
     payload = {"objective": context.objective, "observation": observation}
     if (last := context.last_action_result) is not None:
         payload["previous_outcome"] = {"status": last.status.value, "message": last.message}
+    if context.memory is not None:
+        payload["memory"] = context.memory.model_dump(mode="json")
     return payload

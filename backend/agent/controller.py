@@ -1,5 +1,6 @@
 """Apply one supervised Agent proposal to its observed game run."""
 
+from contextlib import nullcontext
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -8,13 +9,14 @@ from backend.engine.models import ActionRequest, GameStatus
 from backend.engine.observations import Observation
 from backend.engine.session import GameSessions
 
+from .memory import RunMemory, memory_enabled, memory_lock, run_memories
 from .models import AgentContext, AgentDecision, AgentTurnError, AgentTurnOutcome, AgentTurnResult
 from .provider import DecisionError, DecisionProvider, ErrorKind
 
 
 def execute_agent_turn(
     sessions: GameSessions, session_id: str, objective: str, provider: DecisionProvider,
-    *, expected_turn: int | None = None,
+    *, expected_turn: int | None = None, use_memory: bool | None = None,
 ) -> AgentTurnResult:
     session = sessions.get(session_id)
     if session is None:
@@ -23,8 +25,18 @@ def execute_agent_turn(
             error=AgentTurnError(code="unknown_session", message="Game session not found."),
         )
 
-    snapshot = session.snapshot()
-    observed = snapshot.observation
+    enabled = memory_enabled() if use_memory is None else use_memory
+    guard = memory_lock if enabled else nullcontext()
+    memory = None
+    summary = None
+    with guard:
+        snapshot = session.snapshot()
+        observed = snapshot.observation
+        if enabled and observed.status == GameStatus.IN_PROGRESS and expected_turn in (None, observed.turn):
+            memory = run_memories.get(snapshot.run)
+            if memory is None:
+                memory = run_memories[snapshot.run] = RunMemory(observed)
+            summary = memory.summary(observed)
 
     def failure(
         outcome: AgentTurnOutcome,
@@ -47,7 +59,8 @@ def execute_agent_turn(
         return failure(AgentTurnOutcome.STALE, "The displayed turn is out of date.", observation=observed)
     try:
         context = AgentContext(
-            objective=objective, observation=observed, last_action_result=snapshot.last_action_result
+            objective=objective, observation=observed,
+            last_action_result=snapshot.last_action_result, memory=summary,
         )
     except ValidationError:
         return failure(AgentTurnOutcome.INVALID_OBJECTIVE, "Enter a nonempty player objective.")
@@ -71,7 +84,10 @@ def execute_agent_turn(
         return failure(AgentTurnOutcome.INVALID_DECISION, "The provider returned an invalid decision.")
 
     request = ActionRequest(request_id=str(uuid4()), expected_turn=observed.turn, action=decision.action)
-    execution, current = session.submit_if_current(request, run=snapshot.run)
+    with guard:
+        execution, current = session.submit_if_current(request, run=snapshot.run)
+        if memory is not None and execution is not None:
+            memory.record(observed, current, request.action, execution)
     if execution is None:
         return failure(
             AgentTurnOutcome.STALE, "The game changed during inference.",

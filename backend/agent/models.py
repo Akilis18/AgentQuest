@@ -6,11 +6,14 @@ from pydantic import Field, StringConstraints, TypeAdapter
 from backend.engine.models import Action, ActionResult, Definition, NonNegativeInt
 from backend.engine.observations import Observation
 
+from .memory import MemorySummary
+
 
 class AgentContext(Definition):
     objective: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     observation: Observation
     last_action_result: ActionResult | None = None
+    memory: MemorySummary | None = None
 
     @property
     def action_schema(self) -> dict:

@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-A (supervised behavioral baseline).**
+A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-B (optional Agent memory and recovery hints).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -243,6 +243,33 @@ same server process as the game sessions.
 The [baseline protocol and collection guide](experiments/agent_baseline/README.md)
 describe five supervised runs, the trace export format, and offline analysis.
 The live baseline has not yet been measured.
+
+### Agent memory and recovery hints
+
+Memory is disabled by default. To enable it for supervised CLI or browser
+Agent steps, set `AGENT_MEMORY_ENABLED=true` in your local `.env`, then start
+the desired runner. Set it to `false` and relaunch to disable it.
+
+```powershell
+# Browser Agent
+uv run --env-file .env uvicorn backend.main:app
+# Or launch the supervised terminal Agent
+uv run --env-file .env python -m backend.agent.cli --live
+```
+
+Each run keeps a process-local record of observed visits, discovered tiles
+and objects, and up to 12 authoritative Agent action attempts. Restart
+creates a fresh memory. Manual turns between Agent steps break recovery
+patterns, and the Agent does not reconstruct a manual path it did not observe.
+Two consecutive identical blocked attempts or a four-position alternating
+movement pattern can produce a short advisory hint. The Agent still
+proposes one action per step and the engine determines its outcome.
+
+To keep the added prompt compact, the summary includes up to eight recent
+visited positions, four recent action outcomes, and four observed movement
+obstacles. It omits oversized action entries and uses counts for discoveries
+already described by the public observation. The original pre-memory baseline
+requires `AGENT_MEMORY_ENABLED=false` and records the setting in its trace.
 
 ## Target project structure
 

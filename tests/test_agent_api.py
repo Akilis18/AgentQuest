@@ -121,6 +121,19 @@ async def test_lost_response_retry_replays_receipt_even_after_restart(game):
     assert len(provider.contexts) == 1
 
 
+async def test_memory_records_one_attempt_for_an_operation_retry(game, monkeypatch):
+    _, client, url, provider = game
+    monkeypatch.setenv("AGENT_MEMORY_ENABLED", "true")
+    first = await client.post(url + SUFFIX, json=payload())
+    assert first.json()["outcome"] == "applied"
+    assert (await client.post(url + SUFFIX, json=payload())).json() == first.json()
+    assert (await client.post(url + SUFFIX, json=payload("next", 1))).json()["outcome"] == "applied"
+    assert len(provider.contexts) == 2
+    memory = provider.contexts[-1].memory
+    assert len(memory.recent_actions) == 1
+    assert [(visit.position, visit.count) for visit in memory.visits] == [((3, 6), 1), ((4, 6), 1)]
+
+
 async def test_indeterminate_operation_stays_reserved(game, monkeypatch):
     _, client, url, provider = game
 

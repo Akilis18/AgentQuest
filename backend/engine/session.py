@@ -24,9 +24,13 @@ from .observations import Observation, observe, remember_visible
 _REQUEST_ID = TypeAdapter(Identifier)
 
 
+class RunIdentity:
+    """Identity of one game run, weakly referenceable by observers."""
+
+
 @dataclass(frozen=True)
 class SessionSnapshot:
-    run: object
+    run: RunIdentity
     observation: Observation
     last_action_result: ActionResult | None
 
@@ -35,7 +39,7 @@ class GameSession:
     def __init__(self, world: WorldDefinition, *, replay_requests: bool = False):
         self._world = world
         self._lock = Lock()
-        self._run = object()
+        self._run = RunIdentity()
         self._history: dict[str, ActionRecord] = {}
         # API receipts survive restart so a delayed retry cannot act in a new game.
         self._receipts: dict[str, ActionRecord] | None = {} if replay_requests else None
@@ -62,7 +66,7 @@ class GameSession:
     def restart(self) -> Observation:
         with self._lock:
             self._state = GameState.from_world(self._world)
-            self._run = object()
+            self._run = RunIdentity()
             self._history.clear()
             remember_visible(self._world, self._state)
             return observe(self._world, self._state)
