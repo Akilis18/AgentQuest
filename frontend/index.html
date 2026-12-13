@@ -102,6 +102,20 @@
             </fieldset>
           </form>
           </div>
+          <details class="baseline-controls" id="baseline-controls">
+            <summary>Behavioral baseline</summary>
+            <p id="baseline-progress" class="hint" role="status"></p>
+            <button id="baseline-start" type="button">Start baseline run</button>
+            <div id="baseline-run" hidden>
+              <a id="baseline-export">Download trace</a>
+              <label for="baseline-reason">Stop reason</label>
+              <select id="baseline-reason">
+                <option value="aborted">Aborted</option>
+                <option value="technical_error">Technical interruption</option>
+              </select>
+              <button id="baseline-finish" type="button">Stop run</button>
+            </div>
+          </details>
         </section>
         <section class="panel log-panel" aria-labelledby="log-title">
           <div class="panel-heading"><h2 id="log-title">Action log</h2><button id="recover" type="button" hidden>Reconnect</button></div>

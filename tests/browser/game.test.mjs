@@ -222,6 +222,33 @@ test("Supervised browser Agent steps, retries, and queued restart", { timeout: 6
   assert.equal(await game.evaluate(() => document.querySelector("#agent-objective").value), "Find treasure safely.");
 });
 
+test("Baseline opt-in locks the objective and exports an independently stopped run", { timeout: 60_000 }, async (t) => {
+  const game = await openGame(t);
+  const original = await game.session();
+  await game.evaluate(() => { document.querySelector("#baseline-controls").open = true; });
+  await game.click("baseline-start");
+  await waitFor(async () => (await game.get("baseline-progress")).includes("Run 1 of 5"), "baseline session");
+  assert.match(await game.get("baseline-progress"), /Turn 0 of 80.*Checkpoint 40/);
+  assert.notEqual(await game.session(), original);
+  assert(await game.evaluate(() => {
+    const mode = document.querySelector("#control-mode");
+    const objective = document.querySelector("#agent-objective");
+    return mode.disabled && mode.value === "agent" && objective.disabled &&
+      objective.value === "Find the treasure and return safely." &&
+      document.querySelector("#restart").disabled && document.querySelector("#new-game").disabled;
+  }));
+  await game.click("baseline-finish");
+  await waitFor(async () => (await game.get("baseline-progress")).includes("Aborted"), "baseline end");
+  assert(await game.evaluate(() => document.querySelector("#agent-step").disabled));
+  const url = await game.evaluate(() => document.querySelector("#baseline-export").href);
+  const result = await fetch(url);
+  assert.equal(result.status, 200);
+  const [start, end] = (await result.text()).trim().split("\n").map(JSON.parse);
+  assert.equal(start.kind, "run_start");
+  assert.equal(end.outcome, "aborted");
+  assert.equal(end.final_turn, 0);
+});
+
 async function serviceApproach(game, collectToolkit) {
   await game.walk("ddssa");
   if (collectToolkit) await game.act("pickup", { item: "toolkit" });

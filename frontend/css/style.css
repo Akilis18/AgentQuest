@@ -141,6 +141,10 @@ select { padding: .4rem .55rem; width: 100%; }
 #agent-result { padding: .55rem; background: var(--surface); border: 1px solid var(--edge); border-radius: 4px; }
 #agent-result p + p { margin-top: .25rem; }
 #agent-action { color: var(--gold); }
+.baseline-controls { margin-top: .75rem; border-top: 1px solid var(--edge); padding-top: .65rem; }
+.baseline-controls summary { cursor: pointer; }
+#baseline-run a { color: var(--gold); display: inline-block; margin-block: .45rem; }
+#baseline-finish { margin-top: .4rem; }
 #history li { border-top: 1px solid var(--edge); padding-top: .3rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
 .ending { position: absolute; inset: auto .5rem 7%; margin-inline: auto; width: max-content; max-width: calc(100% - 1rem); text-align: center; background: #101914; border: 2px solid var(--gold); padding: .45rem .85rem; box-shadow: 4px 4px #080e0a; }
 .ending strong, .ending span { display: block; }

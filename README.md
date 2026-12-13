@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.3 (browser Agent controls).**
+A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-A (supervised behavioral baseline).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -237,6 +237,12 @@ While the original is pending, the server returns HTTP 409 with
 returns HTTP 409 with a distinct code. Clients should refresh the current game
 after reading a historical receipt. Operation receipts are stored in the
 same server process as the game sessions.
+
+### Behavioral baseline
+
+The [baseline protocol and collection guide](experiments/agent_baseline/README.md)
+describe five supervised runs, the trace export format, and offline analysis.
+The live baseline has not yet been measured.
 
 ## Target project structure
 

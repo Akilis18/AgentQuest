@@ -15,6 +15,7 @@ let objective = "Find the treasure and return safely.";
 let observation = null;
 let busy = false;
 let disconnected = false;
+let baseline = null;
 
 try {
   const saved = JSON.parse(sessionStorage.getItem(storageKey));
@@ -23,18 +24,20 @@ try {
   pendingAgent = saved?.pendingAgent ?? null;
   queuedRestart = saved?.queuedRestart ?? false;
   objective = saved?.objective ?? objective;
+  baseline = saved?.baseline ?? null;
 } catch {
   // A restricted browser can still play within the current page.
 }
 
 const renderer = createRenderer($("map"));
 const showControls = bindControls(submit, $("map"), renderer.tileFromEvent);
-$("agent-objective").value = objective;
-if (pendingAgent) $("control-mode").value = "agent";
+$("agent-objective").value = baseline?.objective ?? objective;
+if (pendingAgent || baseline) $("control-mode").value = "agent";
+if (baseline) $("baseline-controls").open = true;
 
 function saveSession() {
   try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ sessionId, pending, pendingAgent, queuedRestart, objective }));
+    sessionStorage.setItem(storageKey, JSON.stringify({ sessionId, pending, pendingAgent, queuedRestart, objective, baseline }));
   } catch {
     // State remains available for this page.
   }
@@ -70,17 +73,27 @@ function render() {
   $("ending").dataset.state = status ?? "";
   $("ending-title").textContent = statusLabels[status] ?? "";
   $("ending-message").textContent = status === "victory" ? "You escaped with the treasure." : "Restart to try again.";
-  $("new-game").disabled = busy;
-  $("restart").disabled = !sessionId || disconnected || queuedRestart || (busy && !pendingAgent);
+  $("new-game").disabled = busy || Boolean(baseline && !baseline.outcome);
+  $("restart").disabled = Boolean(baseline) || !sessionId || disconnected || queuedRestart || (busy && !pendingAgent);
   $("recover").hidden = !disconnected;
   $("recover").disabled = busy;
   const active = Boolean(observation && !busy && !disconnected && !terminal);
   const agentMode = $("control-mode").value === "agent";
-  $("control-mode").disabled = busy || Boolean(pendingAgent);
+  $("control-mode").disabled = busy || Boolean(pendingAgent || baseline);
   $("manual-controls").hidden = agentMode;
   $("agent-controls").hidden = !agentMode;
-  $("agent-objective").disabled = busy || Boolean(pendingAgent);
-  $("agent-step").disabled = !active || !objective.trim() || Boolean(pendingAgent);
+  $("agent-objective").disabled = busy || Boolean(pendingAgent || baseline);
+  $("agent-step").disabled = !active || !(baseline?.objective ?? objective).trim() || Boolean(pendingAgent || baseline?.outcome);
+  $("baseline-start").disabled = busy || Boolean(pendingAgent || (baseline && !baseline.outcome));
+  $("baseline-start").hidden = Boolean(baseline && baseline.slot >= baseline.planned_runs);
+  $("baseline-run").hidden = !baseline;
+  $("baseline-finish").disabled = busy || Boolean(baseline?.outcome);
+  const checkpoint = baseline?.diagnostic_checkpoint_turn;
+  const reachedCheckpoint = observation && observation.turn >= checkpoint;
+  $("baseline-progress").textContent = baseline ?
+    `Run ${baseline.slot} of ${baseline.planned_runs} · Turn ${observation?.turn ?? "—"} of ${baseline.max_game_turns} · ${baseline.outcome ? labelFor(baseline.outcome) : "In progress"} · Checkpoint ${checkpoint}${reachedCheckpoint ? " reached" : ""}` :
+    "Start a fresh Agent-only run with the fixed objective and turn budget.";
+  if (baseline) $("baseline-export").href = `/api/baseline/runs/${encodeURIComponent(sessionId)}/trace`;
   $("agent-step").textContent = busy && pendingAgent ? "Generating…" : "Agent Step";
   $("agent-status").textContent = queuedRestart ? "Restart queued while the Agent step settles." :
     busy && pendingAgent ? "Generating an Agent decision…" : agentNotice;
@@ -127,6 +140,8 @@ async function run(operation) {
       sessionId = pending = pendingAgent = observation = agentResult = null;
       queuedRestart = false;
       agentNotice = "";
+      baseline = null;
+      $("agent-objective").value = objective;
       saveSession();
       history.length = 0;
       showHistory();
@@ -177,6 +192,10 @@ async function synchronize() {
     showHistory();
   }
   observation = refreshed;
+  if (baseline) {
+    baseline = await api.baselineProgress(sessionId);
+    saveSession();
+  }
   if (turnResult && refreshed.turn >= turnResult.resulting_turn) {
     agentResult = turnResult;
     agentNotice = turnResult.error ? `${turnResult.error.message} (${labelFor(turnResult.error.code)})` : "";
@@ -187,10 +206,12 @@ async function synchronize() {
   }
 }
 
-async function newGame() {
-  const game = await api.create();
+function loadGame(game) {
   sessionId = game.session_id;
   observation = game.observation;
+  baseline = game.run ?? null;
+  $("agent-objective").value = baseline?.objective ?? objective;
+  if (baseline) $("control-mode").value = "agent";
   pending = pendingAgent = agentResult = null;
   queuedRestart = false;
   agentNotice = "";
@@ -198,6 +219,10 @@ async function newGame() {
   history.length = 0;
   showHistory();
   feedback("You enter the Forgotten Vault.");
+}
+
+async function newGame() {
+  loadGame(await api.create());
 }
 
 function submit(action) {
@@ -230,7 +255,8 @@ $("agent-objective").addEventListener("input", () => {
 $("agent-step").addEventListener("click", (event) => {
   if (event.detail > 1 || $("agent-step").disabled) return;
   run(async () => {
-    pendingAgent = { operation_id: crypto.randomUUID(), expected_turn: observation.turn, objective: objective.trim() };
+    pendingAgent = { operation_id: crypto.randomUUID(), expected_turn: observation.turn,
+      objective: (baseline?.objective ?? objective).trim() };
     agentResult = null;
     agentNotice = "";
     saveSession();
@@ -239,6 +265,20 @@ $("agent-step").addEventListener("click", (event) => {
   });
 });
 $("new-game").addEventListener("click", () => run(newGame));
+$("baseline-start").addEventListener("click", () => run(async () => {
+  try {
+    loadGame(await api.startBaseline());
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 409 || typeof error.code !== "string") throw error;
+    feedback(error.code, "rejected");
+  }
+}));
+$("baseline-finish").addEventListener("click", () => run(async () => {
+  baseline = await api.finishBaseline(sessionId, $("baseline-reason").value);
+  pendingAgent = null;
+  saveSession();
+  await synchronize();
+}));
 $("restart").addEventListener("click", () => {
   if (pendingAgent) {
     queuedRestart = true;

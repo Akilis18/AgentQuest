@@ -1,0 +1,13 @@
+{
+  "experiment": "agentquest_baseline_v2",
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "response_mode": "strict",
+  "objective": "Find the treasure and return safely.",
+  "world": "forgotten_vault",
+  "planned_runs": 5,
+  "max_game_turns": 80,
+  "diagnostic_checkpoint_turn": 40,
+  "execution_mode": "supervised",
+  "manual_intervention": "prohibited"
+}

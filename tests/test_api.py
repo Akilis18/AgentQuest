@@ -53,6 +53,8 @@ async def test_health_and_documentation(client):
         "/api/health", "/api/games", "/api/games/{session_id}",
         "/api/games/{session_id}/actions", "/api/games/{session_id}/restart",
         "/api/games/{session_id}/agent/step",
+        "/api/baseline/runs", "/api/baseline/runs/{session_id}",
+        "/api/baseline/runs/{session_id}/finish", "/api/baseline/runs/{session_id}/trace",
     }
 
 
