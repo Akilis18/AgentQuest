@@ -27,3 +27,4 @@ node_modules/
 # Generated baseline traces and analyses
 /experiments/agent_baseline/runs/
 /experiments/agent_baseline/summaries/
+/experiments/agent_comparison/outputs/
