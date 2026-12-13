@@ -81,10 +81,173 @@ async function openGame(t) {
     assert(await evaluate(() => !document.getElementById("ending").hidden &&
       document.getElementById("movement").disabled && document.getElementById("action-fields").disabled));
     await key("ArrowRight");
+    assert(await evaluate(() => {
+      const mode = document.getElementById("control-mode");
+      mode.value = "agent";
+      mode.dispatchEvent(new Event("change"));
+      const disabled = document.getElementById("agent-step").disabled;
+      mode.value = "manual";
+      mode.dispatchEvent(new Event("change"));
+      return disabled;
+    }));
     assert.equal((await observe()).turn, turn);
   }
   return { evaluate, command, get, click, session, step, key, walk, act, mapClick, pixel, observe, restart, terminal };
 }
+
+test("Supervised browser Agent steps, retries, and queued restart", { timeout: 60_000 }, async (t) => {
+  const game = await openGame(t);
+  assert.equal(await game.evaluate(() => document.querySelector("#control-mode").value), "manual");
+  await game.step(() => game.key("ArrowRight"));
+  const original = await game.session();
+  await game.command("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await game.evaluate(() => {
+    const mode = document.querySelector("#control-mode");
+    mode.value = "agent";
+    mode.dispatchEvent(new Event("change"));
+    const objective = document.querySelector("#agent-objective");
+    objective.value = " ";
+    objective.dispatchEvent(new Event("input"));
+  });
+  assert(await game.evaluate(() => document.querySelector("#agent-step").disabled));
+  assert.equal(await game.session(), original);
+  assert.equal(await game.get("position"), "[4, 6]");
+  await game.evaluate(() => {
+    const objective = document.querySelector("#agent-objective");
+    objective.value = "Find treasure safely.";
+    objective.dispatchEvent(new Event("input"));
+    const send = window.fetch.bind(window);
+    const receipts = new Map();
+    window.agentRequests = [];
+    window.agentFixture = "east";
+    window.fetch = async (url, options) => {
+      if (!url.endsWith("/agent/step")) return send(url, options);
+      const body = JSON.parse(options.body);
+      window.agentRequests.push(body);
+      if (window.holdAgent) await new Promise((resolve) => { window.releaseAgent = resolve; });
+      let result = receipts.get(body.operation_id);
+      if (!result) {
+        const gameUrl = url.slice(0, -"/agent/step".length);
+        const decision = {
+          action: { type: "move", direction: window.agentFixture },
+          explanation: "Explore this passage.", model: "browser-fixture", latency_ms: 10,
+        };
+        const failed = window.agentFixture === "failure";
+        const execution = failed ? null : await send(gameUrl + "/actions", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            request_id: body.operation_id, expected_turn: body.expected_turn, action: decision.action,
+          }),
+        }).then((response) => response.json());
+        const { observation } = await send(gameUrl).then((response) => response.json());
+        result = {
+          outcome: failed ? "provider_failure" : execution.status,
+          decision: failed ? null : decision, execution, observation, resulting_turn: observation.turn,
+          error: failed ? { code: "rate_limit", message: "Provider unavailable." } : null,
+        };
+        receipts.set(body.operation_id, result);
+      }
+      if (window.dropAgentResponse) {
+        window.dropAgentResponse = false;
+        throw new TypeError("Lost Agent response");
+      }
+      return Response.json(result);
+    };
+    window.holdAgent = true;
+    document.querySelector("#agent-step").click();
+    document.querySelector("#agent-step").click();
+  });
+  const until = (condition, description) => waitFor(() => game.evaluate(condition), description);
+  const idle = () => until(() => !document.querySelector("#new-game").disabled, "operation completion");
+  await until(() => Boolean(window.releaseAgent), "pending inference");
+  assert.match(await game.get("agent-status"), /Generating/);
+  assert(await game.evaluate(() => document.querySelector("#movement").disabled &&
+    document.querySelector("#control-mode").disabled && document.querySelector("#agent-step").disabled &&
+    document.documentElement.scrollWidth === innerWidth));
+  await game.key("ArrowRight");
+  assert.equal((await game.observe()).turn, 1);
+  await game.evaluate(() => { window.holdAgent = false; window.releaseAgent(); });
+  await idle();
+  assert.match(await game.get("agent-action"), /Proposed: Move East/);
+  assert.match(await game.get("agent-explanation"), /Explore this passage/);
+  assert.match(await game.get("agent-outcome"), /Applied.*Turn 2/);
+  assert.match(await game.get("agent-metadata"), /browser-fixture.*10 ms/);
+  assert.equal(await game.get("position"), "[5, 6]");
+  assert.deepEqual(await game.evaluate(() => window.agentRequests.map((request) => request.objective)), ["Find treasure safely."]);
+
+  await game.evaluate(() => {
+    window.agentFixture = "north";
+    window.dropAgentResponse = true;
+    document.querySelector("#agent-step").click();
+  });
+  await until(() => !document.querySelector("#recover").hidden, "retry control");
+  assert.equal((await game.observe()).turn, 3);
+  await game.click("recover");
+  await idle();
+  assert.match(await game.get("agent-outcome"), /Blocked.*Turn 3/);
+  const ids = await game.evaluate(() => window.agentRequests.map((request) => request.operation_id));
+  assert.equal(ids[1], ids[2]);
+  assert.equal((await game.observe()).turn, 3);
+
+  await game.evaluate(() => { window.agentFixture = "failure"; document.querySelector("#agent-step").click(); });
+  await idle();
+  assert.match(await game.get("agent-status"), /Provider unavailable.*Rate Limit/);
+  assert.equal((await game.observe()).turn, 3);
+
+  await game.evaluate(() => {
+    window.agentFixture = "east";
+    window.releaseAgent = null;
+    window.holdAgent = true;
+    document.querySelector("#agent-step").click();
+    document.querySelector("#restart").click();
+  });
+  assert.match(await game.get("agent-status"), /Restart queued/);
+  await until(() => Boolean(window.releaseAgent), "pending step before restart");
+  await game.evaluate(() => { window.holdAgent = false; window.releaseAgent(); });
+  await idle();
+  assert.equal((await game.observe()).turn, 0);
+  assert.equal(await game.get("history"), "");
+  assert(await game.evaluate(() => document.querySelector("#agent-result").hidden));
+  assert.equal(await game.session(), original);
+
+  await game.evaluate(() => {
+    const mode = document.querySelector("#control-mode");
+    mode.value = "manual";
+    mode.dispatchEvent(new Event("change"));
+  });
+  await game.key("ArrowRight");
+  await until(() => document.querySelector("#turn").textContent === "1", "manual move after mode switch");
+  assert.equal(await game.session(), original);
+  assert.equal(await game.get("position"), "[4, 6]");
+  assert.equal(await game.evaluate(() => document.querySelector("#agent-objective").value), "Find treasure safely.");
+});
+
+test("Baseline opt-in locks the objective and exports an independently stopped run", { timeout: 60_000 }, async (t) => {
+  const game = await openGame(t);
+  const original = await game.session();
+  await game.evaluate(() => { document.querySelector("#baseline-controls").open = true; });
+  await game.click("baseline-start");
+  await waitFor(async () => (await game.get("baseline-progress")).includes("Run 1 of 5"), "baseline session");
+  assert.match(await game.get("baseline-progress"), /Turn 0 of 80.*Checkpoint 40/);
+  assert.notEqual(await game.session(), original);
+  assert(await game.evaluate(() => {
+    const mode = document.querySelector("#control-mode");
+    const objective = document.querySelector("#agent-objective");
+    return mode.disabled && mode.value === "agent" && objective.disabled &&
+      objective.value === "Find the treasure and return safely." &&
+      document.querySelector("#restart").disabled && document.querySelector("#new-game").disabled;
+  }));
+  await game.click("baseline-finish");
+  await waitFor(async () => (await game.get("baseline-progress")).includes("Aborted"), "baseline end");
+  assert(await game.evaluate(() => document.querySelector("#agent-step").disabled));
+  const url = await game.evaluate(() => document.querySelector("#baseline-export").href);
+  const result = await fetch(url);
+  assert.equal(result.status, 200);
+  const [start, end] = (await result.text()).trim().split("\n").map(JSON.parse);
+  assert.equal(start.kind, "run_start");
+  assert.equal(end.outcome, "aborted");
+  assert.equal(end.final_turn, 0);
+});
 
 async function serviceApproach(game, collectToolkit) {
   await game.walk("ddssa");

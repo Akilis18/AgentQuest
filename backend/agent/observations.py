@@ -20,4 +20,12 @@ def prompt_context(context: AgentContext) -> dict[str, Any]:
     payload = {"objective": context.objective, "observation": observation}
     if (last := context.last_action_result) is not None:
         payload["previous_outcome"] = {"status": last.status.value, "message": last.message}
+    if context.memory is not None:
+        payload["memory"] = context.memory.model_dump(mode="json")
+    if context.plan is not None:
+        # Public diagnostics keep evidence turns. They are unnecessary in the prompt.
+        turns = {"created_turn", "evidence_turn"}
+        payload["plan"] = context.plan.model_dump(mode="json", exclude_none=True, exclude={
+            "active": turns, "previous": turns,
+        })
     return payload

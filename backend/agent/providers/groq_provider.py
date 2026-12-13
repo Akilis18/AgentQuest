@@ -7,7 +7,7 @@ from groq.types.chat.chat_completion import Choice
 from groq.types.chat.completion_create_params import ResponseFormat
 
 from ..models import AgentContext, AgentDecision, TokenUsage
-from ..prompts import SYSTEM_PROMPT, user_message
+from ..prompts import system_prompt, user_message
 from ..provider import DecisionError, ErrorKind
 from ..validator import response_schema, validate_proposal
 
@@ -44,7 +44,7 @@ class GroqProvider:
             response = self._client.chat.completions.create(
                 model=self._model,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt(context)},
                     {"role": "user", "content": content},
                 ],
                 n=1,

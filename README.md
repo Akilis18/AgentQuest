@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.2 (supervised Agent turns).**
+A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-C (optional Agent subgoals).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -207,6 +207,95 @@ the same lock. Restart invalidates outstanding Agent decisions even at turn
 zero. This guard applies to supervised Agent submissions. The existing HTTP
 action contract still has the delayed-request limitation described in the
 [v0.1.0 notes](docs/releases/v0.1.0.md).
+
+### Browser Agent mode
+
+After configuring your Groq key in the local `.env`, launch the local server:
+
+```powershell
+uv run --env-file .env uvicorn backend.main:app --reload
+```
+
+Open [AgentQuest](http://127.0.0.1:8000/), switch **Control mode** to **Agent**,
+enter a mission objective, and click **Agent Step**. Wait for the proposal and
+the engine outcome. The map and turn counter refresh from the server. A blocked
+action still consumes one turn. Click again for another supervised turn or
+switch to **Manual** to continue the same game. The objective stays in the
+browser tab across steps and refreshes.
+
+The browser disables other action controls while a step is pending. Clicking
+**Restart** during inference queues the reset until the step settles, and
+the prior result is discarded from the display. If the connection drops, use
+**Reconnect** to check the same operation before taking another step.
+
+`POST /api/games/{session_id}/agent/step` takes `operation_id`, `expected_turn`,
+and an `objective` of 1–500 characters. It returns the public Agent turn result
+with the proposal, execution, observation, error, and model metadata as available.
+An identical retry returns the original result, including after a restart.
+While the original is pending, the server returns HTTP 409 with
+`agent_operation_pending`. A changed payload or indeterminate result also
+returns HTTP 409 with a distinct code. Clients should refresh the current game
+after reading a historical receipt. Operation receipts are stored in the
+same server process as the game sessions.
+
+### Behavioral baseline
+
+The [baseline protocol and collection guide](experiments/agent_baseline/README.md)
+describe five supervised runs, the trace export format, and offline analysis.
+The live baseline has not yet been measured.
+
+### Agent memory and recovery hints
+
+Memory is disabled by default. To enable it for supervised CLI or browser
+Agent steps, set `AGENT_MEMORY_ENABLED=true` in your local `.env`, then start
+the desired runner. Set it to `false` and relaunch to disable it.
+
+```powershell
+# Browser Agent
+uv run --env-file .env uvicorn backend.main:app
+# Or launch the supervised terminal Agent
+uv run --env-file .env python -m backend.agent.cli --live
+```
+
+Each run keeps a process-local record of observed visits, discovered tiles
+and objects, and up to 12 authoritative Agent action attempts. Restart
+creates a fresh memory. Manual turns between Agent steps break recovery
+patterns, and the Agent does not reconstruct a manual path it did not observe.
+Two consecutive identical blocked attempts or a four-position alternating
+movement pattern can produce a short advisory hint. The Agent still
+proposes one action per step and the engine determines its outcome.
+
+To keep the added prompt compact, the summary includes up to eight recent
+visited positions, four recent action outcomes, and four observed movement
+obstacles. It omits oversized action entries and uses counts for discoveries
+already described by the public observation. The original pre-memory baseline
+requires `AGENT_MEMORY_ENABLED=false` and records the setting in its trace.
+
+### Agent subgoals
+
+Set `AGENT_MEMORY_ENABLED=true` and `AGENT_PLANNING_ENABLED=true` in the local
+`.env` and relaunch the browser server or supervised CLI to enable planning.
+Setting planning to `false` retains memory-only behavior. Both settings default
+to `false`. Planning without memory produces a configuration error.
+
+The planner keeps one active subgoal and its most recent transition per run.
+It recognizes affirmative treasure missions, explicit exploration requests,
+and inspection of a named known object. Other objectives stay intact and
+receive a generic investigation subgoal. Completed, repeatedly blocked, or
+invalidated goals are reconsidered from current public evidence and bounded
+memory. A changed objective invalidates the previous active goal.
+
+Any suggested route covers discovered tiles and avoids last-known locks,
+alert guards, and armed traps. The prompt includes at most four route steps,
+two subgoal records, and a short reason. A remembered route can become stale.
+The planner supplies advice to the existing decision call and leaves action
+selection and execution to the supervised Agent and engine.
+
+When planning is enabled, look for `plan` in the terminal Agent result or in
+the browser's `POST /api/games/{session_id}/agent/step` response in DevTools.
+It reports the active subgoal, previous status, replanning reason, and any
+known route prefix. The original baseline requires both flags to be off and
+records both values in its metadata.
 
 ## Target project structure
 
