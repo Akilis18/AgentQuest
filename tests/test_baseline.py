@@ -26,6 +26,7 @@ def anyio_backend():
 @pytest.fixture
 async def collector(monkeypatch):
     monkeypatch.setenv("AGENT_MEMORY_ENABLED", "false")
+    monkeypatch.setenv("AGENT_PLANNING_ENABLED", "false")
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
         yield app, client
@@ -83,8 +84,10 @@ async def test_pre_memory_baseline_records_disabled_mode_and_never_sends_memory(
     session_id = await start(client)
     header = json.loads((await trace(client, session_id)).splitlines()[0])
     assert header["metadata"]["inference"]["memory_enabled"] is False
+    assert header["metadata"]["inference"]["planning_enabled"] is False
     # An already admitted baseline stays frozen even if the environment changes.
     monkeypatch.setenv("AGENT_MEMORY_ENABLED", "true")
+    monkeypatch.setenv("AGENT_PLANNING_ENABLED", "true")
     contexts = []
 
     class Provider(FakeProvider):
@@ -98,6 +101,19 @@ async def test_pre_memory_baseline_records_disabled_mode_and_never_sends_memory(
     await step(client, session_id, 1, "second")
     assert len(contexts) == 2
     assert all(context.memory is None for context in contexts)
+    assert all(context.plan is None for context in contexts)
+    rows = [json.loads(line) for line in (await trace(client, session_id)).splitlines()]
+    assert all("plan" not in row for row in rows)
+
+
+async def test_pre_memory_baseline_refuses_planning_enabled_start(collector, monkeypatch):
+    _, client = collector
+    monkeypatch.setenv("AGENT_PLANNING_ENABLED", "true")
+    response = await client.post("/api/baseline/runs")
+    assert response.status_code == 409
+    assert "AGENT_PLANNING_ENABLED=false" in response.json()["detail"]
+
+
 @pytest.mark.parametrize(("outcome", "engine_status", "turn", "has_decision", "diagnostic"), [
     ("applied", None, 0, False, "applied requires an authoritative engine result"),
     ("blocked", None, 0, False, "blocked requires an authoritative engine result"),

@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from backend.agent.controller import execute_agent_turn
 from backend.agent.memory import memory_enabled
+from backend.agent.planning import planning_enabled
 from backend.agent.models import AgentContext, AgentDecision, AgentTurnError, AgentTurnOutcome, AgentTurnResult
 from backend.agent.prompts import SYSTEM_PROMPT
 from backend.agent.provider import DecisionProvider
@@ -55,6 +56,7 @@ def inference_settings() -> dict:
         "choices": 1,
         "sdk_retries": 0,
         "memory_enabled": memory_enabled(),
+        "planning_enabled": planning_enabled(),
     }
 
 
@@ -128,7 +130,7 @@ class BaselineRun:
             try:
                 result = execute_agent_turn(
                     sessions, session_id, self.header["protocol"]["objective"], measured,
-                    expected_turn=expected_turn, use_memory=False,
+                    expected_turn=expected_turn, use_memory=False, use_planning=False,
                 )
             except Exception:
                 self._finish("technical_error", self._session.observation(), complete=False)
@@ -139,7 +141,7 @@ class BaselineRun:
                 "kind": "step", "run_id": self.header["run_id"], "operation_id": operation_id,
                 "timestamp": started_at, "inference_attempt": self._attempts if measured.before else None,
                 "before": (measured.before or before).model_dump(mode="json"),
-                **result.model_dump(mode="json"),
+                **result.model_dump(mode="json", exclude={"plan"}),
             })
             after = result.observation
             if after is None:
@@ -172,6 +174,8 @@ class Baselines:
             settings = inference_settings()
             if settings["memory_enabled"]:
                 raise ValueError("The pre-memory baseline requires AGENT_MEMORY_ENABLED=false.")
+            if settings["planning_enabled"]:
+                raise ValueError("The pre-memory baseline requires AGENT_PLANNING_ENABLED=false.")
             if any(settings[key] != self._protocol[key] for key in ("provider", "model", "response_mode")):
                 raise ValueError("Baseline requires Groq, openai/gpt-oss-20b, and strict output.")
             if self._metadata is None:

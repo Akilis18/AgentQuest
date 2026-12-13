@@ -134,6 +134,20 @@ async def test_memory_records_one_attempt_for_an_operation_retry(game, monkeypat
     assert [(visit.position, visit.count) for visit in memory.visits] == [((3, 6), 1), ((4, 6), 1)]
 
 
+async def test_planning_receipt_replays_without_advancing_plan(game, monkeypatch):
+    _, client, url, provider = game
+    monkeypatch.setenv("AGENT_MEMORY_ENABLED", "true")
+    monkeypatch.setenv("AGENT_PLANNING_ENABLED", "true")
+    first = await client.post(url + SUFFIX, json=payload())
+    assert first.json()["outcome"] == "applied"
+    assert first.json()["plan"]["active"]
+    replay = await client.post(url + SUFFIX, json=payload())
+    assert replay.json() == first.json()
+    assert (await client.post(url + SUFFIX, json=payload("next", 1))).json()["outcome"] == "applied"
+    assert len(provider.contexts) == 2
+    assert provider.contexts[1].plan.model_dump(mode="json") == first.json()["plan"]
+
+
 async def test_indeterminate_operation_stays_reserved(game, monkeypatch):
     _, client, url, provider = game
 

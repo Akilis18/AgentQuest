@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-B (optional Agent memory and recovery hints).**
+A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-C (optional Agent subgoals).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -270,6 +270,32 @@ visited positions, four recent action outcomes, and four observed movement
 obstacles. It omits oversized action entries and uses counts for discoveries
 already described by the public observation. The original pre-memory baseline
 requires `AGENT_MEMORY_ENABLED=false` and records the setting in its trace.
+
+### Agent subgoals
+
+Set `AGENT_MEMORY_ENABLED=true` and `AGENT_PLANNING_ENABLED=true` in the local
+`.env` and relaunch the browser server or supervised CLI to enable planning.
+Setting planning to `false` retains memory-only behavior. Both settings default
+to `false`. Planning without memory produces a configuration error.
+
+The planner keeps one active subgoal and its most recent transition per run.
+It recognizes affirmative treasure missions, explicit exploration requests,
+and inspection of a named known object. Other objectives stay intact and
+receive a generic investigation subgoal. Completed, repeatedly blocked, or
+invalidated goals are reconsidered from current public evidence and bounded
+memory. A changed objective invalidates the previous active goal.
+
+Any suggested route covers discovered tiles and avoids last-known locks,
+alert guards, and armed traps. The prompt includes at most four route steps,
+two subgoal records, and a short reason. A remembered route can become stale.
+The planner supplies advice to the existing decision call and leaves action
+selection and execution to the supervised Agent and engine.
+
+When planning is enabled, look for `plan` in the terminal Agent result or in
+the browser's `POST /api/games/{session_id}/agent/step` response in DevTools.
+It reports the active subgoal, previous status, replanning reason, and any
+known route prefix. The original baseline requires both flags to be off and
+records both values in its metadata.
 
 ## Target project structure
 

@@ -26,13 +26,21 @@ Use exact field names and only the fields for the chosen action."""
 def system_prompt(context: AgentContext) -> str:
     if context.memory is None:
         return SYSTEM_PROMPT
-    return SYSTEM_PROMPT.replace(
+    prompt = SYSTEM_PROMPT.replace(
         "Use only the observation, inventory, and previous outcome.",
         "Use only the observation, inventory, previous outcome, and supplied memory. "
         "Memory summarizes past public observations. Treat recovery hints as advisory "
         "and prefer current observations when they differ.",
         1,
     )
+    if context.plan is not None:
+        prompt = prompt.replace("and supplied memory.", "supplied memory, and the supplied plan.", 1)
+        prompt += (
+            "\nUse the supplied subgoal and known route as advisory context. "
+            "A route is based on discovered tiles and last-seen obstacles. "
+            "Prefer current evidence and the player's objective. Still propose exactly one action."
+        )
+    return prompt
 
 
 def user_message(context: AgentContext) -> str:

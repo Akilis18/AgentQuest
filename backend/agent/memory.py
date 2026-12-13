@@ -9,6 +9,8 @@ from backend.engine.models import Action, ActionResult, ActionStatus, Coordinate
 from backend.engine.observations import Observation, ObservedTile
 from backend.engine.session import RunIdentity
 
+from .planning import PlanState
+
 
 VISIT_LIMIT = 64
 TILE_LIMIT = 128
@@ -61,6 +63,7 @@ class RunMemory:
         self.obstacles: deque[Obstacle] = deque(maxlen=PROMPT_OBSTACLES)
         self.navigation: deque[Coordinate] = deque([initial.position], maxlen=4)
         self.block_streak = 0
+        self.plan = PlanState()
         self.tiles: tuple[ObservedTile, ...]
         self.objects: tuple[KnownObject, ...]
         self._remember(initial)

@@ -21,9 +21,11 @@ a separate stopping condition applies.
    the checked-out SHA and whether the tree was dirty.
 2. In the local `.env`, configure the key and confirm
    `AGENT_PROVIDER=groq`, `AGENT_MODEL=openai/gpt-oss-20b`, and
-   `AGENT_RESPONSE_MODE=strict`, and `AGENT_MEMORY_ENABLED=false`. The baseline
-   rejects memory-enabled starts to preserve the original decision context.
-   Use the same token limit and timeout throughout. Start one server process without hot reload.
+   `AGENT_RESPONSE_MODE=strict`, `AGENT_MEMORY_ENABLED=false`, and
+   `AGENT_PLANNING_ENABLED=false`. The baseline rejects starts with memory
+   or planning enabled to preserve the original decision context.
+   Use the same token limit and timeout
+   throughout. Start one server process without hot reload.
 
    ```powershell
    uv sync --locked
@@ -104,7 +106,8 @@ predeclared denominator. Git ignores the standard run and summary directories.
 
 `metadata` records the Git SHA and dirty state, SHA-256 hashes of the world
 file and system prompt, experiment start time, and configured provider, model,
-response mode, reasoning effort, timeout, output limit, choices, memory setting, and SDK
+response mode, reasoning effort, timeout, output limit, choices, memory and
+planning settings, and SDK
 retries. There is no model-side seed in the current provider call.
 `decision` carries the canonical action, explanation, provider, actual model
 ID, latency, and reported token counts where available. For a request rejected
