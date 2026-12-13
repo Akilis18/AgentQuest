@@ -56,6 +56,26 @@
         </section>
         <section class="panel controls" aria-labelledby="controls-title">
           <h2 id="controls-title">Controls</h2>
+          <div class="control-mode">
+            <label for="control-mode">Control mode</label>
+            <select id="control-mode">
+              <option value="manual">Manual</option>
+              <option value="agent">Agent</option>
+            </select>
+          </div>
+          <div id="agent-controls" hidden>
+            <label for="agent-objective">Mission objective</label>
+            <textarea id="agent-objective" rows="2" maxlength="500"></textarea>
+            <button class="primary" id="agent-step" type="button">Agent Step</button>
+            <p id="agent-status" role="status"></p>
+            <div id="agent-result" hidden>
+              <p id="agent-action"></p>
+              <p id="agent-explanation"></p>
+              <p id="agent-outcome"></p>
+              <p id="agent-metadata"></p>
+            </div>
+          </div>
+          <div id="manual-controls">
           <fieldset id="movement" disabled>
             <legend class="sr-only">Movement</legend>
             <div class="dpad">
@@ -81,6 +101,7 @@
               <button class="primary" id="execute" type="submit" hidden>Execute action</button>
             </fieldset>
           </form>
+          </div>
         </section>
         <section class="panel log-panel" aria-labelledby="log-title">
           <div class="panel-heading"><h2 id="log-title">Action log</h2><button id="recover" type="button" hidden>Reconnect</button></div>

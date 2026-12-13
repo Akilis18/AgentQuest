@@ -123,6 +123,24 @@ select { padding: .4rem .55rem; width: 100%; }
 #feedback[data-outcome="blocked"], #feedback[data-outcome="rejected"] { color: #f4c68e; }
 #history { display: grid; gap: .3rem; max-height: 8.5rem; overflow-y: auto; padding: 0; margin: .6rem 0 0; list-style: none; }
 #history:empty { display: none; }
+.control-mode, #agent-controls { margin-top: .65rem; }
+#agent-objective {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  padding: .45rem .55rem;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+#agent-step { margin-top: .55rem; width: 100%; }
+#agent-status, #agent-result { margin-top: .55rem; overflow-wrap: anywhere; }
+#agent-status, #agent-metadata { color: var(--muted); font-size: .875rem; }
+#agent-result { padding: .55rem; background: var(--surface); border: 1px solid var(--edge); border-radius: 4px; }
+#agent-result p + p { margin-top: .25rem; }
+#agent-action { color: var(--gold); }
 #history li { border-top: 1px solid var(--edge); padding-top: .3rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
 .ending { position: absolute; inset: auto .5rem 7%; margin-inline: auto; width: max-content; max-width: calc(100% - 1rem); text-align: center; background: #101914; border: 2px solid var(--gold); padding: .45rem .85rem; box-shadow: 4px 4px #080e0a; }
 .ending strong, .ending span { display: block; }

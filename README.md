@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.2 (supervised Agent turns).**
+A turn-based pixel-art dungeon adventure. **Current phase: Milestone 2.3 (browser Agent controls).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -207,6 +207,36 @@ the same lock. Restart invalidates outstanding Agent decisions even at turn
 zero. This guard applies to supervised Agent submissions. The existing HTTP
 action contract still has the delayed-request limitation described in the
 [v0.1.0 notes](docs/releases/v0.1.0.md).
+
+### Browser Agent mode
+
+After configuring your Groq key in the local `.env`, launch the local server:
+
+```powershell
+uv run --env-file .env uvicorn backend.main:app --reload
+```
+
+Open [AgentQuest](http://127.0.0.1:8000/), switch **Control mode** to **Agent**,
+enter a mission objective, and click **Agent Step**. Wait for the proposal and
+the engine outcome. The map and turn counter refresh from the server. A blocked
+action still consumes one turn. Click again for another supervised turn or
+switch to **Manual** to continue the same game. The objective stays in the
+browser tab across steps and refreshes.
+
+The browser disables other action controls while a step is pending. Clicking
+**Restart** during inference queues the reset until the step settles, and
+the prior result is discarded from the display. If the connection drops, use
+**Reconnect** to check the same operation before taking another step.
+
+`POST /api/games/{session_id}/agent/step` takes `operation_id`, `expected_turn`,
+and an `objective` of 1–500 characters. It returns the public Agent turn result
+with the proposal, execution, observation, error, and model metadata as available.
+An identical retry returns the original result, including after a restart.
+While the original is pending, the server returns HTTP 409 with
+`agent_operation_pending`. A changed payload or indeterminate result also
+returns HTTP 409 with a distinct code. Clients should refresh the current game
+after reading a historical receipt. Operation receipts are stored in the
+same server process as the game sessions.
 
 ## Target project structure
 

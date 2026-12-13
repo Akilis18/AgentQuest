@@ -13,7 +13,8 @@ from .provider import DecisionError, DecisionProvider, ErrorKind
 
 
 def execute_agent_turn(
-    sessions: GameSessions, session_id: str, objective: str, provider: DecisionProvider
+    sessions: GameSessions, session_id: str, objective: str, provider: DecisionProvider,
+    *, expected_turn: int | None = None,
 ) -> AgentTurnResult:
     session = sessions.get(session_id)
     if session is None:
@@ -42,6 +43,8 @@ def execute_agent_turn(
 
     if observed.status != GameStatus.IN_PROGRESS:
         return failure(AgentTurnOutcome.TERMINAL, "Restart before requesting an Agent turn.", observation=observed)
+    if expected_turn is not None and expected_turn != observed.turn:
+        return failure(AgentTurnOutcome.STALE, "The displayed turn is out of date.", observation=observed)
     try:
         context = AgentContext(
             objective=objective, observation=observed, last_action_result=snapshot.last_action_result

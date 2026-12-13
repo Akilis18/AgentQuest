@@ -52,6 +52,7 @@ async def test_health_and_documentation(client):
     assert set(paths) == {
         "/api/health", "/api/games", "/api/games/{session_id}",
         "/api/games/{session_id}/actions", "/api/games/{session_id}/restart",
+        "/api/games/{session_id}/agent/step",
     }
 
 
