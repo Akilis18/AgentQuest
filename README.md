@@ -1,6 +1,6 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.4-C (optional Agent subgoals).**
+A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.5-A (offline Agent comparison).**
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -243,6 +243,10 @@ same server process as the game sessions.
 The [baseline protocol and collection guide](experiments/agent_baseline/README.md)
 describe five supervised runs, the trace export format, and offline analysis.
 The live baseline has not yet been measured.
+
+The [offline comparison harness](experiments/agent_comparison/README.md)
+replays eight scripted scenarios under the baseline, memory-only, and
+memory-plus-planning configurations without contacting Groq.
 
 ### Agent memory and recovery hints
 
