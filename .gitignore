@@ -28,3 +28,4 @@ node_modules/
 /experiments/agent_baseline/runs/
 /experiments/agent_baseline/summaries/
 /experiments/agent_comparison/outputs/
+/experiments/agent_live_pilot/outputs/
