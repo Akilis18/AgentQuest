@@ -1,6 +1,9 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.5-A (offline Agent comparison).**
+A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.5-B (live pilot preparation).**
+
+The [Stage 2.5-B pilot guide](experiments/agent_live_pilot/README.md) covers offline
+checkpoint validation and the separately authorized, six-attempt Groq pilot.
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
