@@ -1,9 +1,25 @@
 # AgentQuest
 
-A turn-based pixel-art dungeon adventure. **Current phase: Stage 2.5-B (live pilot preparation).**
+A turn-based pixel-art dungeon adventure for a Generative AI course. Explore Forgotten Vault in Manual mode or supervise a Groq-powered Agent one turn at a time. Both modes share a deterministic engine, public fog-of-war observations, and server-authoritative action outcomes.
 
-The [Stage 2.5-B pilot guide](experiments/agent_live_pilot/README.md) covers offline
-checkpoint validation and the separately authorized, six-attempt Groq pilot.
+## Quickstart
+
+```powershell
+uv sync --locked --python 3.11
+uv run uvicorn backend.main:app
+```
+
+Open the game in Manual mode at [http://127.0.0.1:8000/](http://127.0.0.1:8000/). For Agent mode, configure an ignored local `.env` using `.env.example` and launch with `uv run --env-file .env uvicorn backend.main:app`. Memory and planning can be enabled separately, with memory required for planning. Run backend checks with `uv run pytest -v -W error`.
+
+## Final documentation
+
+- [Technical architecture](docs/final/architecture.md)
+- [Evaluation report](docs/final/evaluation.md)
+- [Demonstration runbook](docs/final/demonstration.md)
+- [Limitations and future work](docs/final/limitations.md)
+- [Course presentation outline](docs/final/presentation.md)
+
+The deterministic A/B/C comparison passed **24/24** checks and included a scripted **53-turn** victory. The live Groq pilot returned **six valid and applied decisions**, with **five** meeting the immediate usefulness rubric across two checkpoints. Full-game live reliability was unmeasured. [Offline comparison guide](experiments/agent_comparison/README.md) · [Live pilot guide](experiments/agent_live_pilot/README.md)
 
 > Milestone 1 is complete. See the [v0.1.0 release notes](docs/releases/v0.1.0.md) and the [reproducible Forgotten Vault demo](docs/milestone-1-demo.md).
 
@@ -245,7 +261,7 @@ same server process as the game sessions.
 
 The [baseline protocol and collection guide](experiments/agent_baseline/README.md)
 describe five supervised runs, the trace export format, and offline analysis.
-The live baseline has not yet been measured.
+The five-run behavioral baseline and the six-attempt live pilot use separate protocols. The final evaluation summarizes the recorded pilot. [Evaluation report](docs/final/evaluation.md)
 
 The [offline comparison harness](experiments/agent_comparison/README.md)
 replays eight scripted scenarios under the baseline, memory-only, and
