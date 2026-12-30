@@ -66,7 +66,12 @@ def identity(request: Request, session_id: str) -> tuple[PublicSessions, str]:
         SESSION_ID.validate_python(session_id)
     except ValidationError:
         raise PublicFailure(401, "access_invalid") from None
-    return request.app.state.sessions, token
+    sessions = request.app.state.sessions
+    # Count authenticated traffic before parsing, then recheck ownership after any await.
+    if request.method != "DELETE":
+        with sessions.authorize(session_id, token):
+            pass
+    return sessions, token
 
 
 def run_version(request: Request) -> int:
@@ -88,15 +93,17 @@ def restart_id(request: Request) -> str:
 
 @router.post("/games", status_code=201)
 async def create_game(request: Request) -> CreatedGame:
+    sessions = request.app.state.sessions
+    sessions.admit_creation(request.app.state.request_source(request))
     await read_body(request, EmptyRequest)
-    return request.app.state.sessions.create(request.app.state.request_source(request))
+    return sessions.create_admitted()
 
 
 @router.get("/games/{session_id}")
 async def get_game(session_id: str, request: Request) -> PublicGame:
     sessions, token = identity(request, session_id)
     await require_no_body(request)
-    with sessions.authorize(session_id, token) as session:
+    with sessions.authorize(session_id, token, count_request=False) as session:
         return session.view()
 
 
@@ -104,7 +111,7 @@ async def get_game(session_id: str, request: Request) -> PublicGame:
 async def submit_action(session_id: str, request: Request, response: Response) -> ActionResult:
     sessions, token = identity(request, session_id)
     payload = await read_body(request, PublicActionRequest)
-    with sessions.authorize(session_id, token) as session:
+    with sessions.authorize(session_id, token, count_request=False) as session:
         result = session.submit(run_version(request), payload)
     if result.status == ActionStatus.REJECTED:
         response.status_code = 409
@@ -115,7 +122,7 @@ async def submit_action(session_id: str, request: Request, response: Response) -
 async def restart_game(session_id: str, request: Request) -> PublicGame:
     sessions, token = identity(request, session_id)
     await read_body(request, EmptyRequest)
-    with sessions.authorize(session_id, token) as session:
+    with sessions.authorize(session_id, token, count_request=False) as session:
         return session.restart(run_version(request), restart_id(request))
 
 
@@ -123,7 +130,7 @@ async def restart_game(session_id: str, request: Request) -> PublicGame:
 async def renew_access(session_id: str, request: Request) -> TokenGrant:
     sessions, token = identity(request, session_id)
     await read_body(request, EmptyRequest)
-    return sessions.renew(session_id, token)
+    return sessions.renew(session_id, token, count_request=False)
 
 
 @router.delete("/games/{session_id}", status_code=204)

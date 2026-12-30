@@ -243,3 +243,16 @@ async def test_streaming_body_and_safe_logs(app, caplog):
         assert records and all(r.event == "public_request" and r.duration_ms >= 0 for r in records)
         for value in (canary, auth["Authorization"], url, url.rsplit("/", 1)[1]):
             assert all(value not in repr(r.__dict__) for r in records)
+
+
+async def test_malformed_bursts_are_limited_before_parsing(app):
+    async with http(app) as client:
+        url, auth = await create(client)
+        headers = auth | {"Content-Type": "application/json"}
+        for _ in range(4):
+            assert (await client.post(GAMES, headers=headers, content="{")).status_code == 422
+        assert_limit(await client.post(GAMES, headers=headers, content="{"), "rate_limited", 60)
+        for _ in range(30):
+            assert (await client.post(url + "/actions", headers=headers, content="{")).status_code == 422
+        assert_limit(await client.post(url + "/actions", headers=headers, content="{"), "rate_limited", 60)
+        assert (await client.delete(url, headers=auth)).status_code == 204

@@ -14,7 +14,7 @@ from backend.engine.session import GameSession
 
 from .public_limits import CreationLimits, PublicFailure, Window, charge
 from .public_schemas import (
-    TOKEN_PREFIX, CreatedGame, PublicActionRequest, PublicAgentSettings, PublicAgentStepRequest,
+    TOKEN_PREFIX, AgentSettings, CreatedGame, PublicActionRequest, PublicAgentSettings, PublicAgentStepRequest,
     PublicGame, TokenGrant,
 )
 
@@ -38,6 +38,16 @@ class AgentReceipt:
     request: PublicAgentStepRequest
     result: ActionResult | None = None
     failure: tuple[int, str] | None = None
+    state: str = "reserving"
+
+
+@dataclass(frozen=True)
+class SyntheticCredential:
+    """Readiness metadata only. No key material or provider configuration."""
+
+    session_id: str
+    generation: int
+    expires_at: datetime
 
 
 @dataclass
@@ -61,6 +71,18 @@ class PublicSession:
     active_agent: str | None = None
     settings_version: int = 1
     credential_generation: int = 0
+    settings: AgentSettings = field(default_factory=AgentSettings)
+    credential: SyntheticCredential | None = None
+
+    def connect_synthetic(self, expires_at: datetime) -> SyntheticCredential:
+        """Caller holds the authorized session lock."""
+        self.credential_generation += 1
+        self.credential = SyntheticCredential(self.session_id, self.credential_generation, expires_at)
+        return self.credential
+
+    def disconnect(self) -> None:
+        self.credential_generation += 1
+        self.credential = None
 
     def issue(self, now: datetime) -> TokenGrant:
         token = TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -126,11 +148,15 @@ class PublicSessions:
         self._lock = Lock()
         self._sessions: dict[str, PublicSession] = {}
 
+    def now(self) -> datetime:
+        return self._clock()
+
     def _remove(self, session: PublicSession) -> None:
         # Caller owns the session lock. Never wait for a session with the registry locked.
         with self._lock:
             self._sessions.pop(session.session_id, None)
         session.token_verifier = b""
+        session.disconnect()
         session.actions.clear()
         session.restarts.clear()
         session.agent_receipts.clear()
@@ -155,12 +181,17 @@ class PublicSessions:
             with session.lock:
                 self._remove(session)
 
-    def create(self, peer: str = "127.0.0.1") -> CreatedGame:
+    def admit_creation(self, peer: str) -> None:
         with self._lock:
             if self._closed:
                 raise PublicFailure(503, "service_unavailable")
-            now = self._clock()
-            self._creation.admit(peer, now)
+            self._creation.admit(peer, self._clock())
+
+    def create(self, peer: str = "127.0.0.1") -> CreatedGame:
+        self.admit_creation(peer)
+        return self.create_admitted()
+
+    def create_admitted(self) -> CreatedGame:
         self.cleanup()
         game = GameSession(self._world)
         with self._lock:
@@ -197,8 +228,8 @@ class PublicSessions:
                 session.last_used = now
             yield session
 
-    def renew(self, sid: str, token: str) -> TokenGrant:
-        with self.authorize(sid, token) as session:
+    def renew(self, sid: str, token: str, *, count_request: bool = True) -> TokenGrant:
+        with self.authorize(sid, token, count_request=count_request) as session:
             if session.active_agent is not None:
                 raise PublicFailure(409, "agent_busy")
             return session.issue(session.last_used)

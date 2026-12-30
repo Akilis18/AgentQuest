@@ -1,18 +1,68 @@
 """Apply one supervised Agent proposal to its observed game run."""
 
 from contextlib import nullcontext
+from dataclasses import dataclass
 from uuid import uuid4
 
 from pydantic import ValidationError
 
-from backend.engine.models import ActionRequest, GameStatus
+from backend.engine.models import ActionRequest, ActionResult, GameStatus
 from backend.engine.observations import Observation
-from backend.engine.session import GameSessions
+from backend.engine.session import GameSession, GameSessions, SessionSnapshot
 
 from .memory import RunMemory, memory_enabled, memory_lock, run_memories
 from .models import AgentContext, AgentDecision, AgentTurnError, AgentTurnOutcome, AgentTurnResult
-from .planning import advance, planning_enabled, prepare
+from .planning import PlanState, PlanSummary, advance, planning_enabled, prepare
 from .provider import DecisionError, DecisionProvider, ErrorKind
+
+
+@dataclass(frozen=True)
+class PreparedTurn:
+    snapshot: SessionSnapshot
+    context: AgentContext
+    memory: RunMemory | None
+    prepared: PlanState | None
+
+
+def prepare_turn(snapshot: SessionSnapshot, objective: str, *, use_memory: bool,
+                 use_planning: bool) -> PreparedTurn:
+    """Prepare public context under the caller's memory guard. Publish memory only at commit."""
+    observed = snapshot.observation
+    memory = summary = plan = prepared = None
+    if use_memory:
+        memory = run_memories.get(snapshot.run)
+        if memory is None:
+            memory = RunMemory(observed)
+        summary = memory.summary(observed)
+        if use_planning:
+            prepared, plan = prepare(memory.plan, objective.strip(), observed, set(memory.visits))
+    context = AgentContext(objective=objective, observation=observed,
+                           last_action_result=snapshot.last_action_result, memory=summary, plan=plan)
+    return PreparedTurn(snapshot, context, memory, prepared)
+
+
+def validate_decision(proposed: object) -> AgentDecision:
+    # Revalidate serialized fields even for a typed proposal with a mutated nested action.
+    if isinstance(proposed, AgentDecision):
+        proposed = proposed.model_dump(warnings=False)
+    return AgentDecision.model_validate(proposed)
+
+
+def commit_turn(session: GameSession, turn: PreparedTurn, request: ActionRequest
+                ) -> tuple[ActionResult | None, Observation, PlanSummary | None]:
+    """The single submission boundary. Caller holds the memory guard when enabled."""
+    observed = turn.snapshot.observation
+    execution, current = session.submit_if_current(request, run=turn.snapshot.run)
+    memory, plan = turn.memory, turn.context.plan
+    if memory is not None and execution is not None and execution.turn_consumed:
+        run_memories[turn.snapshot.run] = memory
+        memory.record(observed, current, request.action, execution)
+        if turn.prepared is not None and plan is not None and execution.turn == current.turn == observed.turn + 1:
+            memory.plan, plan = advance(
+                turn.prepared, plan, observed, current, request.action, execution,
+                block_streak=memory.block_streak, visited=set(memory.visits),
+            )
+    return execution, current, plan
 
 
 def execute_agent_turn(
@@ -29,20 +79,18 @@ def execute_agent_turn(
     enabled = memory_enabled() if use_memory is None else use_memory
     planning = planning_enabled() if use_planning is None else use_planning
     guard = memory_lock if enabled else nullcontext()
-    memory = None
-    summary = None
-    plan = None
-    prepared = None
     with guard:
         snapshot = session.snapshot()
         observed = snapshot.observation
-        if enabled and observed.status == GameStatus.IN_PROGRESS and expected_turn in (None, observed.turn):
-            memory = run_memories.get(snapshot.run)
-            if memory is None:
-                memory = run_memories[snapshot.run] = RunMemory(observed)
-            summary = memory.summary(observed)
-            if planning and isinstance(objective, str) and objective.strip():
-                prepared, plan = prepare(memory.plan, objective.strip(), observed, set(memory.visits))
+        turn = None
+        if (observed.status == GameStatus.IN_PROGRESS and expected_turn in (None, observed.turn)
+                and (enabled or not planning)):
+            try:
+                turn = prepare_turn(snapshot, objective, use_memory=enabled, use_planning=planning)
+                if turn.memory is not None:
+                    run_memories[snapshot.run] = turn.memory
+            except ValidationError:
+                pass
 
     def failure(
         outcome: AgentTurnOutcome,
@@ -68,16 +116,11 @@ def execute_agent_turn(
             AgentTurnOutcome.PROVIDER_FAILURE,
             "Set AGENT_MEMORY_ENABLED=true to enable Agent planning.", code=ErrorKind.CONFIGURATION,
         )
-    try:
-        context = AgentContext(
-            objective=objective, observation=observed,
-            last_action_result=snapshot.last_action_result, memory=summary, plan=plan,
-        )
-    except ValidationError:
+    if turn is None:
         return failure(AgentTurnOutcome.INVALID_OBJECTIVE, "Enter a nonempty player objective.")
 
     try:
-        proposed = provider.generate_decision(context)
+        proposed = provider.generate_decision(turn.context)
     except DecisionError as exc:
         if exc.kind in {ErrorKind.MALFORMED_JSON, ErrorKind.SCHEMA_VALIDATION}:
             return failure(AgentTurnOutcome.INVALID_DECISION, "The provider returned an invalid decision.", code=exc.kind)
@@ -86,25 +129,13 @@ def execute_agent_turn(
         return failure(AgentTurnOutcome.PROVIDER_FAILURE, "The provider failed unexpectedly.", code=ErrorKind.SERVICE)
 
     try:
-        # Validate the serialized fields rather than trusting an existing model
-        # instance, whose nested action can have been mutated.
-        if isinstance(proposed, AgentDecision):
-            proposed = proposed.model_dump(warnings=False)
-        decision = AgentDecision.model_validate(proposed)
+        decision = validate_decision(proposed)
     except ValidationError:
         return failure(AgentTurnOutcome.INVALID_DECISION, "The provider returned an invalid decision.")
 
     request = ActionRequest(request_id=str(uuid4()), expected_turn=observed.turn, action=decision.action)
     with guard:
-        execution, current = session.submit_if_current(request, run=snapshot.run)
-        if memory is not None and execution is not None:
-            memory.record(observed, current, request.action, execution)
-            if (prepared is not None and plan is not None and execution.turn_consumed
-                    and execution.turn == current.turn == observed.turn + 1):
-                memory.plan, plan = advance(
-                    prepared, plan, observed, current, request.action, execution,
-                    block_streak=memory.block_streak, visited=set(memory.visits),
-                )
+        execution, current, plan = commit_turn(session, turn, request)
     if execution is None:
         return failure(
             AgentTurnOutcome.STALE, "The game changed during inference.",
